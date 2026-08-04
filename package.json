@@ -15,7 +15,8 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:migrate:status": "prisma migrate status"
+    "db:migrate:status": "prisma migrate status",
+    "prepare": "husky"
   },
   "repository": {
     "type": "git",
@@ -52,6 +53,8 @@
     "@types/swagger-ui-express": "^4.1.8",
     "eslint": "^10.8.0",
     "eslint-config-prettier": "^10.1.8",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.3.0",
     "prettier": "^3.9.6",
     "prisma": "^6.19.3",
     "supertest": "^7.2.2",

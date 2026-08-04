@@ -1,0 +1,8 @@
+npm run lint
+npm run format:check
+
+# The test suite runs integration tests against a real PostgreSQL database
+# (see DATABASE_URL in .env) — it is intentionally not run on pre-commit
+# (see README.md's "Git Hooks" section for why), only here on pre-push.
+echo "Running the full test suite — this requires a reachable PostgreSQL database (DATABASE_URL in .env)."
+npm test

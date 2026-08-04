@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run lint",
+            "statusMessage": "Linting after file edit...",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npm run typecheck",
+            "statusMessage": "Type-checking before Claude stops...",
+            "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "npm run format:check",
+            "statusMessage": "Checking formatting before Claude stops...",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

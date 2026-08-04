@@ -137,6 +137,29 @@ npm test
 
 Tests are integration tests that run against a real PostgreSQL database (pointed to by `DATABASE_URL`) via Supertest — nothing is mocked. Each test file creates its own uniquely-emailed users/products and cleans them up in `afterEach`, so the suite is safe to run repeatedly without manual DB resets.
 
+## Git Hooks
+
+This repo uses [Husky](https://typicode.github.io/husky/) + [lint-staged](https://github.com/lint-staged/lint-staged) to catch problems before they reach CI or a reviewer. Hooks are installed automatically via the `prepare` script the first time you run `npm install`.
+
+**Pre-commit** (`.husky/pre-commit`) — fast, runs on every commit:
+
+1. `npx lint-staged` — runs ESLint (`--fix`) and Prettier (`--write`) on staged `*.{ts,js,mjs}` files, and Prettier on staged `*.{json,md,yml,yaml,prisma}` files. Only files you've actually staged are touched; fixes are re-staged automatically.
+2. `npm run typecheck` — full-project type check.
+
+**Pre-push** (`.husky/pre-push`) — slower, runs once before pushing:
+
+1. `npm run lint`
+2. `npm run format:check`
+3. `npm test` — the full integration suite.
+
+**Why tests run only on pre-push, not pre-commit:** the suite hits a real PostgreSQL database (see [Running Tests](#running-tests) above), not mocks. Running it on every commit would make routine, small commits slow and would fail outright on a machine without Postgres reachable — the sort of friction that trains people to reach for `--no-verify` out of habit rather than genuine need. Pre-push is the one gate that must not be skipped before code leaves your machine, so the slow, high-value check belongs there; pre-commit stays fast enough to run without thinking about it.
+
+**Before pushing:** make sure PostgreSQL is running and reachable at the `DATABASE_URL` in your `.env` (see [Environment Variables](#environment-variables) and [Database Setup & Migrations](#database-setup--migrations) above) — `npm test` in the pre-push hook will fail if it isn't.
+
+**What's excluded from lint-staged:** `node_modules/`, `dist/`, `coverage/`, and any `.env*` file. These aren't special-cased in `.lintstagedrc.json` — lint-staged only ever runs against files that are actually staged, and `node_modules/dist/coverage` are `.gitignore`d (git won't let them be staged at all), while `.env*` files simply don't match either configured glob pattern (no `.ts`/`.js`/`.mjs`/`.json`/`.md`/`.yml`/`.yaml`/`.prisma` extension). There's no separate generated-Prisma-client directory in this project (the default `prisma-client-js` output lives under `node_modules`), so it's covered by the same `node_modules` exclusion.
+
+**Bypassing a hook:** `git commit --no-verify` / `git push --no-verify` skip the hooks entirely. Only do this when you have a genuine, understood reason (e.g. committing a work-in-progress branch nobody else will pull, or the local Postgres instance is down and you've already verified the change manually) — routine use defeats the entire point of having the hooks, and an unverified push is exactly the kind of thing they exist to catch before it reaches `origin`.
+
 ## OpenAPI / Swagger Documentation
 
 - **Swagger UI:** `http://localhost:3000/api-docs`
@@ -148,19 +171,20 @@ The OpenAPI document is generated at runtime from the same Zod schemas used for 
 
 ## Available Scripts
 
-| Script                      | Command                                     | Purpose                                            |
-| --------------------------- | ------------------------------------------- | -------------------------------------------------- |
-| `npm run dev`               | `tsx watch src/server.ts`                   | Local dev server with auto-reload                  |
-| `npm run build`             | `tsc -p tsconfig.json`                      | Compile `src/` to `dist/`                          |
-| `npm start`                 | `node dist/server.js`                       | Run the compiled build                             |
-| `npm run typecheck`         | `tsc --noEmit && tsc -p tsconfig.test.json` | Type-check `src/`, then `src/` + `tests/` together |
-| `npm run lint`              | `eslint .`                                  | Lint the whole project                             |
-| `npm run format`            | `prettier --write .`                        | Format the whole project                           |
-| `npm run format:check`      | `prettier --check .`                        | Check formatting without writing                   |
-| `npm test`                  | `vitest run`                                | Run the full test suite once                       |
-| `npm run db:generate`       | `prisma generate`                           | Regenerate the Prisma Client                       |
-| `npm run db:migrate`        | `prisma migrate dev`                        | Apply pending migrations locally                   |
-| `npm run db:migrate:status` | `prisma migrate status`                     | Check migration state                              |
+| Script                      | Command                                     | Purpose                                                  |
+| --------------------------- | ------------------------------------------- | -------------------------------------------------------- |
+| `npm run dev`               | `tsx watch src/server.ts`                   | Local dev server with auto-reload                        |
+| `npm run build`             | `tsc -p tsconfig.json`                      | Compile `src/` to `dist/`                                |
+| `npm start`                 | `node dist/server.js`                       | Run the compiled build                                   |
+| `npm run typecheck`         | `tsc --noEmit && tsc -p tsconfig.test.json` | Type-check `src/`, then `src/` + `tests/` together       |
+| `npm run lint`              | `eslint .`                                  | Lint the whole project                                   |
+| `npm run format`            | `prettier --write .`                        | Format the whole project                                 |
+| `npm run format:check`      | `prettier --check .`                        | Check formatting without writing                         |
+| `npm test`                  | `vitest run`                                | Run the full test suite once                             |
+| `npm run db:generate`       | `prisma generate`                           | Regenerate the Prisma Client                             |
+| `npm run db:migrate`        | `prisma migrate dev`                        | Apply pending migrations locally                         |
+| `npm run db:migrate:status` | `prisma migrate status`                     | Check migration state                                    |
+| `npm run prepare`           | `husky`                                     | Installs Git hooks (runs automatically on `npm install`) |
 
 ## Design Decisions
 
