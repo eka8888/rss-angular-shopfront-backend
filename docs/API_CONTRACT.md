@@ -181,8 +181,8 @@ All address endpoints require authentication and operate only on addresses owned
 - **Request body** (`AddressRequest`): same shape as create.
 - **Response**: `200 OK`, same shape as create response.
 - **Validation**: same as create.
-- **Authorization/ownership**: the server must verify `addressId` belongs to `req.user.id`; otherwise `403` (or `404`, see note below — deliberately not distinguishing "exists but not yours" from "does not exist" is also acceptable to avoid leaking existence of another user's address; this is flagged as an open question in §13).
-- **Status codes**: `200`, `400`, `401`, `403`/`404`.
+- **Authorization/ownership**: the server must verify `addressId` belongs to `req.user.id`; otherwise `404 NOT_FOUND` — resolved (§13): a uniform `404` is used for both "address does not exist" and "address belongs to another user," to avoid leaking existence of another user's address. No `403` is used for this case.
+- **Status codes**: `200`, `400`, `401`, `404`.
 
 ### `DELETE /users/me/addresses/:addressId`
 
@@ -190,8 +190,9 @@ All address endpoints require authentication and operate only on addresses owned
 - **Frontend evidence**: `Auth.deleteAddress()` — `auth.ts:285-303`; called from `ProfilePage.deleteAddress()` — `profile-page.ts:283-305`.
 - **Request body**: none.
 - **Response**: `200 OK` with updated `UserResponse`-shaped address summary (frontend calls `applyUpdatedProfile()` on the result — `profile-page.ts:294-295` — so the response must include the refreshed `addresses`/default-id fields, not an empty body). This repo's own convention favors `200` + body over a bare `204` here specifically because the frontend already depends on receiving the updated list.
+- **Deleting the current default address — resolved**: if the deleted address was the default shipping and/or billing address, no replacement default is chosen automatically. `defaultShippingAddressId`/`defaultBillingAddressId` simply become `null` in the response until the user explicitly sets a new default via the endpoints below.
 - **Authorization/ownership**: same as PATCH.
-- **Status codes**: `200`, `401`, `403`/`404`.
+- **Status codes**: `200`, `401`, `404`.
 
 ### `PATCH /users/me/addresses/:addressId/default-shipping`
 
@@ -200,14 +201,14 @@ All address endpoints require authentication and operate only on addresses owned
 - **Request body**: none (the target address is identified by the path param; no CommerceTools `version` field is sent).
 - **Response**: `200 OK`, updated `UserResponse`-shaped address summary.
 - **Authorization/ownership**: same as PATCH above.
-- **Status codes**: `200`, `401`, `403`/`404`.
+- **Status codes**: `200`, `401`, `404`.
 
 ### `PATCH /users/me/addresses/:addressId/default-billing`
 
 - **Purpose**: mark an address as the default billing address. Replaces CommerceTools `setDefaultBillingAddress` action (`auth.ts:327-347`).
 - **Frontend evidence**: `Auth.setDefaultBillingAddress()` — `auth.ts:327-347`; called from `ProfilePage.setDefaultBilling()` — `profile-page.ts:329-349`.
 - **Request/response/authorization**: identical pattern to default-shipping.
-- **Status codes**: `200`, `401`, `403`/`404`.
+- **Status codes**: `200`, `401`, `404`.
 
 > **Ownership rule (applies to all five address endpoints)**: every address mutation must verify, server-side, that `address.userId === req.user.id` (derived from the JWT, never from the request body/path alone). This is the direct replacement for CommerceTools' own project/customer-scoped access control, which the frontend currently gets "for free" because `/me` is inherently scoped to the bearer token's customer.
 
@@ -373,14 +374,16 @@ Note: **no `version` field** — see the design note at the end of §4.
 | id | string | yes | `Product.id` (currently CT's `key`) — `product.interface.ts:4` |
 | name | string | yes | `Product.name` |
 | price | number (decimal, major units e.g. dollars) | yes | `Product.price` — already divided by 100 in the current adapter (`product.adapter.ts:16`); the new backend returns the value pre-divided so no client-side conversion is needed |
-| description | string | yes | `Product.description` |
-| categoryId | string | yes | `Product.categoryId` |
+| description | string \| null | no | `Product.description` |
+| categoryId | string \| null | no | `Product.categoryId` |
 | image | string \| null | no | `Product.image` |
 | detailedImage | string \| null | no | `Product.detailedImage` |
 | createdAt | string (ISO datetime) | yes | `Product.createdAt` — used for `newArrivals` sort (`product.service.ts:21-25`) |
 | lastModifiedAt | string (ISO datetime) | yes | `Product.lastModifiedAt` — present in the model but not read anywhere else in the app today |
 
 Note: CommerceTools' `id` (internal CT id, exposed today as `Product.ctId`, `product.interface.ts:5`) is **dropped** — it is set by the adapter but never read anywhere else in the codebase (confirmed by search). Removing it is a **required, low-risk frontend change** (§11).
+
+Note: `description` and `categoryId` are nullable, matching `docs/DATABASE_SCHEMA.md` §7 (both DB columns are nullable — a product can have no description, and `category_id` is set to `NULL` on category deletion via `ON DELETE SET NULL`). This corrects an earlier inconsistency in this table, which typed both as required non-null despite no mechanism anywhere guaranteeing that.
 
 ### `ProductListResponse`
 | Field | Type | Required | Notes |
@@ -464,7 +467,7 @@ The following are explicitly **not** part of this API, because they are not curr
 - **Production domain**: `<backend-domain>` is unresolved — no production hosting target is specified anywhere in the repository.
 - **Category `imageUrl`**: should the backend own category images, or should the frontend keep deriving image paths client-side from a slugified name (current behavior, `category.service.ts:18-32`)? Cannot be determined from the repository alone.
 - **Server-side category filtering / pagination**: the frontend does not currently send `categoryId`/`offset` to any backend — whether to build real server-side filtering/pagination now or defer it until the catalog grows beyond ~50 items is a product decision, not something the repository answers.
-- **403 vs 404 for address ownership violations**: the repository shows no precedent for this choice (CommerceTools' `/me` scoping made the question moot). Either is compatible with current frontend error handling (`ApiError.status`), since `ProfilePage` doesn't currently special-case `403`/`404` on address calls beyond a generic `profileError` message.
+- ~~**403 vs 404 for address ownership violations**~~ — **Resolved**: `404 NOT_FOUND` is used uniformly for both "address does not exist" and "address belongs to another user" (see §5). Either was compatible with current frontend error handling (`ApiError.status`), since `ProfilePage` doesn't special-case `403`/`404` beyond a generic `profileError` message; `404` was chosen as the more information-leak-safe default and to reuse the existing `NOT_FOUND` code already used elsewhere in this API.
 - **`POST /auth/logout` real invalidation**: whether the backend should maintain a token denylist/short-lived tokens, or remain a stateless no-op indefinitely, cannot be determined from current frontend behavior (which never calls a logout endpoint today).
-- **JWT expiry duration**: not specified anywhere in the repository (CommerceTools' customer tokens had no expiry handling in the frontend either — `TokenResponse.expires_in` is defined on the type but never read for the customer token, only for the now-removed public token).
-- **Uniqueness/case-sensitivity of email**: whether email matching for uniqueness/login should be case-insensitive is not specified by any frontend validation (`Validators.email` only checks format).
+- ~~**JWT expiry duration**~~ — **Resolved**: the access token expires after `1h` by default, configurable via the `JWT_EXPIRES_IN` environment variable (`src/config/env.ts`); `jsonwebtoken` sets the standard `exp` claim from this value at sign time (`src/shared/jwt.ts`).
+- ~~**Uniqueness/case-sensitivity of email**~~ — **Resolved**: email is normalized via `trim().toLowerCase()` before every write and lookup (registration, login, profile update — see `CLAUDE.md`'s Database Rules and the `service.ts` files under `src/modules/*`), so uniqueness and login matching are effectively case-insensitive at the application layer. The underlying `users.email` column remains a plain, case-sensitive `text` `UNIQUE` constraint — sufficient because every code path that writes or queries it goes through the normalization step first.
