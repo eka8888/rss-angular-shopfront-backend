@@ -1,0 +1,72 @@
+// Mirrors docs/DATABASE_SCHEMA.md §10 exactly. Any change to this file must
+// update docs/DATABASE_SCHEMA.md first, per CLAUDE.md's Database Rules.
+
+generator client {//generator ნიშნავს, რომ Prisma-მ რაღაც უნდა დააგენერიროს, ანუ ავტომატურად შექმნას.
+  provider = "prisma-client-js"//შექმენი Prisma Client JavaScript/TypeScript პროექტისთვის.
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  firstName    String?   @map("first_name")
+  lastName     String?   @map("last_name")
+  dateOfBirth  DateTime? @map("date_of_birth") @db.Date
+  addresses    Address[]
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("users")
+}
+
+model Address {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streetName        String   @map("street_name")
+  city              String
+  postalCode        String   @map("postal_code")
+  countryCode       String   @map("country_code") @db.Char(2)
+  isDefaultShipping Boolean  @default(false) @map("is_default_shipping")
+  isDefaultBilling  Boolean  @default(false) @map("is_default_billing")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model Category {
+  id        String    @id @default(uuid()) @db.Uuid
+  key       String?   @unique
+  name      String
+  slug      String?
+  imageUrl  String?   @map("image_url")
+  products  Product[]
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("categories")
+}
+
+model Product {
+  id               String    @id @default(uuid()) @db.Uuid
+  key              String    @unique
+  name             String
+  description      String?
+  price            Decimal   @db.Decimal(10, 2)
+  categoryId       String?   @map("category_id") @db.Uuid
+  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  imageUrl         String?   @map("image_url")
+  detailedImageUrl String?   @map("detailed_image_url")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([categoryId])
+  @@map("products")
+}
