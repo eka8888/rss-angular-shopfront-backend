@@ -68,6 +68,7 @@ https://<backend-domain>/api/v1
   - `403 Forbidden` — authenticated but not permitted (e.g. address belongs to another user)
   - `404 Not Found` — resource does not exist
   - `409 Conflict` — unique-constraint violation (e.g. email already registered)
+  - `429 Too Many Requests` — rate limit exceeded on `/auth/login` or `/auth/register` (see §4's Rate Limiting note)
   - `500 Internal Server Error` — unhandled server error
 
 ---
@@ -157,6 +158,10 @@ https://<backend-domain>/api/v1
 - **Angular files calling this**: `auth.ts` (`changePassword`), `profile-page.ts` (`changePassword`).
 
 > **Design note — dropping the CommerceTools `version` field for user endpoints.** CommerceTools uses optimistic-concurrency `version` numbers on every mutating customer call, and the frontend currently threads `customerVersion` through `ProfilePage` for exactly this reason (`profile-page.ts:49, 110, 154, 195`, etc.). Per this contract's MVP scope, the new backend does **not** implement optimistic concurrency — `PATCH /users/me` and `PATCH /users/me/password` simply apply the update. This is simpler and sufficient for a single-user-editing-own-profile flow with no concurrent-edit requirement evidenced in the repository. It **does** require removing all `version`/`customerVersion` plumbing from `auth.ts` and `profile-page.ts` (tracked in §11) — that removal is not performed by this document.
+
+### Rate limiting
+
+`POST /auth/register` and `POST /auth/login` share a single rate limit — 10 requests per 15-minute window per client — to blunt credential-stuffing and registration-abuse attempts. Exceeding it returns `429 Too Many Requests` with the standard error shape and `code: "RATE_LIMITED"`. Standard `RateLimit-*` response headers are included so a client can inspect its remaining budget. No other endpoint is rate-limited today. This is implemented in `src/middleware/rate-limit.ts` and applied in `src/modules/auth/auth.routes.ts`.
 
 ---
 
