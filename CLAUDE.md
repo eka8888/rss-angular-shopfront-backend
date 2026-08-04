@@ -1,71 +1,69 @@
 # Project Context
 
-This is the Angular frontend for ShopFront (`rss-angular-shopfront-frontend`), currently integrated with **CommerceTools** for authentication, customer profile/address management, products, categories, and product search. Cart, promo codes, checkout, and orders are **not** backed by CommerceTools today — they are client-side only (`localStorage` and a static bundled JSON file).
+This repository (`shopfront-api`) implements the custom Node.js backend that replaces CommerceTools for the existing Angular frontend (`rss-angular-shopfront-frontend`). The backend must satisfy `docs/API_CONTRACT.md` and `docs/DATABASE_SCHEMA.md`, which were derived from the frontend's actual current usage of CommerceTools — not from a generic e-commerce feature list.
 
-The goal is to replace the CommerceTools integration with a custom Node.js backend, while preserving the existing Angular UI, routes, and user-facing behavior as closely as possible.
+The approved MVP scope includes only:
 
-Planning documents already exist in `docs/`:
-- `docs/API_CONTRACT.md` — the REST API the new backend must implement.
-- `docs/DATABASE_SCHEMA.md` — the PostgreSQL/Prisma schema the new backend must use.
-- `docs/MIGRATION_PLAN.md` — the phased plan and schedule for the migration, including the exact Angular files affected in each phase.
+- Registration
+- Login
+- Logout behavior (stateless no-op placeholder per `docs/API_CONTRACT.md` §4)
+- Current-user profile (`GET /users/me`)
+- Profile update
+- Password change
+- Address CRUD
+- Default shipping and billing addresses
+- Product listing
+- Product details
+- Product search
+- Category listing
 
-The backend itself does not live in this repository. It will later live in a separate `shopfront-api` repository (see `docs/MIGRATION_PLAN.md` §4). Until that repository exists, backend work is planning/documentation only.
+Explicitly out of scope, and not to be added without an explicit user request:
+
+- Backend cart
+- Checkout
+- Orders
+- Payments
+- Admin panel
+- Inventory management
+- Microservices
+- AWS-specific infrastructure
+
+The Backend Foundation phase is complete: `package.json`, TypeScript/ESLint/Prettier config, environment-variable validation, centralized error handling, and the Express app/server bootstrap exist under `src/`. No feature modules (`auth`, `users`, `products`, `categories`), no Prisma schema, and no database connection exist yet — `docs/API_CONTRACT.md` and `docs/DATABASE_SCHEMA.md` remain planning documents for everything beyond the foundation.
 
 ---
+
+# Required References
+
+Before planning or implementing any backend feature, always read:
+
+- docs/API_CONTRACT.md
+- docs/DATABASE_SCHEMA.md
+
+These documents define the approved MVP scope and are the primary planning references for this repository.
 
 # Source of Truth
 
-When information conflicts, resolve it in this priority order:
+# Source of Truth
 
-1. **Actual repository code** — what the Angular source files actually do, not what any document claims they do.
-2. `docs/API_CONTRACT.md`
-3. `docs/DATABASE_SCHEMA.md`
-4. `docs/MIGRATION_PLAN.md`
-5. User instructions in the current conversation
+For intended system behavior:
 
-If a contradiction is found between these sources (e.g. a doc describes an endpoint shape the code no longer needs, or a user request conflicts with an agreed contract), **report the contradiction explicitly and ask which should change** — do not silently guess or silently pick one side.
+1. docs/API_CONTRACT.md
+2. docs/DATABASE_SCHEMA.md
+3. Approved user instructions
 
----
+For the current implementation state:
 
-# Scope Rules
+1. Actual backend source code
+2. package.json
+3. Prisma schema and migrations
+4. Tests
 
-**Allowed:**
-- Analyzing the existing CommerceTools integration in this repository.
-- Planning the backend replacement (documentation, contracts, schema).
-- Updating `docs/API_CONTRACT.md`, `docs/DATABASE_SCHEMA.md`, `docs/MIGRATION_PLAN.md` as understanding improves.
-- Later, adapting Angular files to call the new backend once the API is approved and implemented (per the phases in `docs/MIGRATION_PLAN.md`).
-
-**Not allowed unless explicitly requested by the user:**
-- Adding a backend cart.
-- Orders.
-- Checkout.
-- Payments.
-- An admin panel.
-- Inventory management.
-- Splitting the backend into microservices.
-- Migrating anything to AWS.
-- Redesigning the frontend UI/UX beyond what's needed to consume the new API.
+If implementation and documentation differ, report the contradiction before making changes.
+Never silently modify implementation or documentation to resolve conflicts.ს
 
 ---
 
-# Change Rules
-
-Claude must:
-- Inspect the relevant file(s) before proposing or making a change — never assume current content from memory or from a document.
-- State the planned change first, and get it approved, before editing code (this repository's user has previously required this workflow for non-trivial changes).
-- Modify only the files explicitly approved for a given task — no incidental "while I'm here" edits to unrelated files.
-- Preserve existing UI, layout, and routes (`src/app/app.routes.ts` and feature route files) unless a change to them is the explicit goal.
-- Avoid large rewrites — prefer the smallest diff that accomplishes the approved change, consistent with `docs/MIGRATION_PLAN.md`'s phase-by-phase, feature-by-feature approach.
-- Make incremental changes, one phase/feature at a time, not a single sweeping migration commit.
-- Never expose or copy secret values — this includes the CommerceTools `clientId`/`clientSecret` currently committed in `src/environments/environment.ts`, and any future JWT secret or database URL.
-- Never commit environment secrets to source control.
-- Not delete CommerceTools code until the replacement behavior for that specific feature has been verified working (per `docs/MIGRATION_PLAN.md` §3 and §5, Phase 9 specifically).
-
----
-
-# Architecture Rules
-
-For future backend work (in the separate `shopfront-api` repository, once created):
+# Technology Stack
 
 - Node.js
 - TypeScript
@@ -74,117 +72,175 @@ For future backend work (in the separate `shopfront-api` repository, once create
 - Prisma
 - Zod (validation)
 - JWT (authentication)
-- bcrypt or argon2 (password hashing)
+- bcrypt (password hashing)
+- Vitest (unit/integration tests)
+- Supertest (HTTP-level testing)
+- ESLint
+- Prettier
+- @asteasolutions/zod-to-openapi (generates the OpenAPI document from the existing Zod schemas)
+- swagger-ui-express (serves interactive API docs)
 
-Backend structure should use:
-- `routes/`
-- `controllers/`
-- `services/`
-- `repositories/`
-- `schemas/` (validation)
-- `middleware/`
-- shared error handling
+Do not add technologies beyond this list unless the MVP scope changes — e.g. no Redis, no message queues, no GraphQL, no ORMs other than Prisma.
 
-**Layering rules:**
-- Controllers must not contain business logic — they parse/validate the request, call a service, and shape the response.
-- Repositories must not contain HTTP logic — they only talk to the database (via Prisma).
-- Validation must happen at the API boundary (in the controller/middleware layer, via Zod schemas), not deep inside services or repositories.
+---
+
+# Architecture Rules
+
+Use a modular monolith. Planned structure:
+
+```
+src/
+  config/
+  middleware/
+  modules/
+    auth/
+    users/
+    products/
+    categories/
+  shared/
+  app.ts
+  server.ts
+```
+
+Each module may contain: `routes`, `controller`, `service`, `repository`, `schema`, `types`.
+
+Layering rules:
+
+- Controllers handle HTTP only — parse the request, call a service, shape the response. No business logic in controllers.
+- Services contain business logic.
+- Repositories contain Prisma/database access only — no HTTP objects (`req`/`res`) inside repositories.
+- Zod validates input at the API boundary (controller/middleware layer) — not deep inside services or repositories.
+- Middleware handles cross-cutting HTTP concerns (auth, error handling, logging).
+- No business logic in route files.
+- No direct Prisma access from controllers — always go through a repository.
 
 ---
 
 # API Rules
 
 - Follow `docs/API_CONTRACT.md` exactly — endpoint paths, DTO field names/types, status codes, and the error response shape.
-- Do not return CommerceTools-specific response shapes (no `masterVariant`, no `{ "en-US": ... }` localized wrappers, no `results` envelope, no `version`/optimistic-concurrency fields) — see the contract's DTO definitions for the simplified shapes to use instead.
+- Use `/api/v1` as the API path prefix (`docs/API_CONTRACT.md` §2).
 - Use `camelCase` JSON field names throughout.
-- Use the standard error response shape from `docs/API_CONTRACT.md` §3 for every error.
+- Return the standard error shape (`docs/API_CONTRACT.md` §3) for every error response.
+- Do not return CommerceTools-specific structures — no `masterVariant`, no `{ "en-US": ... }` localized wrappers, no `results` envelope, no `version`/optimistic-concurrency fields.
 - Do not add undocumented endpoints.
-- Any API contract change must update `docs/API_CONTRACT.md` **first**, before implementation — the document is the design, not a retroactive description.
+- Any endpoint contract change must update `docs/API_CONTRACT.md` **first**, before implementation.
+- `GET /health`, `GET /openapi.json`, and `GET /api-docs` are ops/tooling routes outside the `/api/v1` contract surface — they are not "undocumented endpoints" in the sense of the rule above. `GET /openapi.json`/`GET /api-docs` are a generated view of the real implementation (built from the same Zod schemas used for request validation), not a competing source of truth — `docs/API_CONTRACT.md` remains authoritative for design intent and rationale.
 
 ---
 
 # Database Rules
 
-- Follow `docs/DATABASE_SCHEMA.md` — table names, column names/types, and the four required tables (`users`, `addresses`, `categories`, `products`).
-- Any schema change must update `docs/DATABASE_SCHEMA.md` **first**, before writing a migration.
+- Follow `docs/DATABASE_SCHEMA.md` — table names, column names/types.
+- Use only the four MVP tables: `users`, `addresses`, `categories`, `products`. Do not add speculative tables (`carts`, `orders`, `payments`, `refresh_tokens`, admin/role tables, etc. — see `docs/DATABASE_SCHEMA.md` §15).
 - Use Prisma migrations for all schema changes — no manual/ad-hoc DDL against a shared environment.
-- Never store plaintext passwords — `users.password_hash` only, via bcrypt/argon2.
-- Never add speculative tables (no `carts`, `orders`, `payments`, `refresh_tokens`, admin/role tables, etc. — see `docs/DATABASE_SCHEMA.md` §15 for the full out-of-scope list).
+- Use UUID primary keys.
+- Never store plaintext passwords — `users.password_hash` only, via bcrypt.
+- Normalize email before storing and looking it up (see `docs/DATABASE_SCHEMA.md` §16 — case-sensitivity is an open question; confirm the approach before implementing uniqueness/login checks).
+- Preserve stable product `key` values — `products.key` is the identifier exposed to the frontend as `Product.id` and used in existing product URLs (`docs/DATABASE_SCHEMA.md` §7, §11).
+- Any schema change must update `docs/DATABASE_SCHEMA.md` **first**, before writing a migration.
+- Normalize email addresses before storing and lookup using:
+  trim().toLowerCase()
 
----
-
-# Frontend Migration Rules
-
-- Keep cart and promo-code behavior unchanged — `src/app/shared/services/cart.service.ts` and `src/app/shared/services/promo-code-service.ts` are out of scope for this migration entirely.
-- Remove the CommerceTools public/anonymous token flow (`src/app/core/services/public-token.ts` and the related branches in `src/app/core/interceptors/auth-interceptor.ts`) only once product/category calls no longer need it — i.e. after `docs/MIGRATION_PLAN.md` Phase 4 is verified, not before.
-- Preserve product route keys — the `:key` route param in `src/app/features/shop/shop.routes.ts` and the `Product.id`/CommerceTools-`key` convention must keep working for existing product URLs.
-- Preserve profile and address behavior — the same forms, the same validators (`src/app/shared/utils/password.validator.ts`, `profile.validator.ts`), the same user-visible flows, only the underlying API calls change.
-- Reduce duplicated auth state (`Auth.isAuthenticated` vs. `AuthStore.isAuthenticated`, both computed independently today) **only** when the authentication migration phase (`docs/MIGRATION_PLAN.md` Phase 6) is actually reached — do not opportunistically refactor this earlier.
-- Do not redesign components during API migration — a component's template/styling should not change just because its data source changed underneath it.
-
----
-
-# AI-Native Workflow
-
-For each feature or task:
-
-1. **Inspect** — read the actual current file(s) involved; do not rely on a document's description of what the file contains.
-2. **Explain findings** — state what the code currently does, in plain terms, with exact file paths.
-3. **Propose a small plan** — the smallest change that accomplishes the approved goal.
-4. **Wait for approval** — do not start editing before the plan is confirmed, for any non-trivial change.
-5. **Implement** — make the approved change.
-6. **Run validation** — actually run the applicable command(s) from the list below; do not skip this step.
-7. **Summarize changes** — what changed, exact file paths, and why.
-8. **Document limitations** — anything not covered, anything uncertain, anything deferred to a later phase.
-
----
-
-# Validation Commands
-
-From this repository's actual `package.json`:
-
-```
-npm run start   # ng serve — local dev server
-npm run build   # node create-env.js && ng build — production build (also type-checks via ng build)
-npm run watch   # ng build --watch --configuration development
-npm test        # ng test — runs the Vitest/Jasmine test suite
-npm run lint    # ng lint
-```
-
-Note: there is **no dedicated `npm run typecheck` script** in this repository today. `ng build` performs TypeScript type-checking as part of compilation, so a successful `npm run build` is the closest available signal to "type-checks pass." Do not invent a `typecheck` script that doesn't exist.
-
-**Future backend work** (in the separate `shopfront-api` repository, not yet created) — these are **placeholders only**, clearly not runnable yet:
-
-```
-npm run lint       # (future — backend repo)
-npm run typecheck  # (future — backend repo)
-npm test           # (future — backend repo)
-npm run build      # (future — backend repo)
-```
+- Always return normalized email values in API responses.
 
 ---
 
 # Security Rules
 
-- Never print secrets — including the CommerceTools `clientId`/`clientSecret` already committed in `src/environments/environment.ts`. Acknowledging that they exist and are a problem is fine; echoing their values is not.
-- Never copy `clientSecret` (or any future secret) into a new file, log, chat message, or document.
-- Use `.env` and `.env.example` for the future backend — real values only in `.env` (gitignored), placeholder names only in `.env.example`.
-- Validate all user input at the API boundary (future backend) and continue relying on the existing Angular form validators client-side.
-- Verify the JWT on every protected backend request (future backend).
-- Check address ownership (`address.userId === req.user.id`) on every address read/write (future backend).
-- Avoid leaking whether another user's address exists — prefer a uniform `403`/`404` response over one that reveals existence, per `docs/API_CONTRACT.md` §10.
-- Do not log passwords or tokens, in this repository or the future backend.
+- Use environment variables for all secrets and connection strings (`DATABASE_URL`, JWT signing secret, etc.).
+- Never commit `.env`.
+- Maintain `.env.example` with placeholder names only — no real values.
+- Hash passwords with bcrypt before persistence; never log or return them.
+- Verify the JWT on every protected route (everything under `/users/me*` and `POST /auth/logout`, per `docs/API_CONTRACT.md` §10).
+- Check address ownership (`address.userId === req.user.id`, derived from the verified JWT) on every address read/write.
+- Do not reveal whether another user's address exists — prefer a uniform `403`/`404` response (`docs/API_CONTRACT.md` §10, §13).
+- Validate every external input at the API boundary with Zod before it reaches a service or repository.
+- Never log passwords, JWTs, database URLs, or other secrets.
+- Logout must remain stateless for the MVP.
+- Do not introduce session storage, Redis, refresh-token tables, or token blacklists unless explicitly approved.
+
+---
+
+# Error Handling
+
+Use the standard API error shape for every 4xx/5xx response:
+
+```json
+{
+  "error": {
+    "code": "STRING_CODE",
+    "message": "Human-readable message",
+    "details": []
+  }
+}
+```
+
+- Handle errors centrally via error-handling middleware — do not hand-roll error responses in individual controllers.
+- Never expose stack traces or internal error details in production responses.
+
+---
+
+# AI-Native Workflow
+
+For every task:
+
+1. **Inspect** — read the relevant document(s)/file(s) before proposing anything; never assume content from memory.
+2. **Explain findings** — state the current state in plain terms, with exact file paths.
+3. **Propose a small plan** — the smallest change that accomplishes the approved goal.
+4. **Wait for approval** — do not start editing before the plan is confirmed, for any non-trivial change.
+5. **Implement** — modify only the approved files.
+6. **Run validation** — actually run the applicable command(s); do not skip this step, and do not claim a command passed unless it was actually run this session.
+7. **Summarize changes** — exact file paths and why they changed.
+8. **Report limitations** — anything not covered, uncertain, or deferred.
+
+---
+
+# Change Rules
+
+- Do not make unrelated changes — modify only the files explicitly approved for a given task.
+- Do not perform large rewrites without approval — prefer the smallest diff that accomplishes the approved change.
+- Do not delete planning documents (`docs/API_CONTRACT.md`, `docs/DATABASE_SCHEMA.md`).
+- Do not change API or database contracts silently — update the relevant doc first.
+- Do not claim a validation command passed unless it was actually run in this session.
+- Do not execute destructive database or Git commands (drops, resets, force-pushes) without explicit approval.
+
+---
+
+# Validation Commands
+
+From this repository's actual `package.json`, as of the remediation phase:
+
+```
+npm run dev              # tsx watch src/server.ts — local dev server with auto-reload
+npm run build             # tsc -p tsconfig.json — compiles src/ to dist/
+npm run start              # node dist/server.js — runs the compiled build
+npm run typecheck           # tsc --noEmit && tsc -p tsconfig.test.json — checks src/ then src/+tests/ together
+npm run lint                  # eslint .
+npm run format                 # prettier --write .
+npm run format:check            # prettier --check .
+npm test                         # vitest run
+npm run db:generate                # prisma generate — regenerates the Prisma Client from schema.prisma
+npm run db:migrate                  # prisma migrate dev — applies pending migrations locally
+npm run db:migrate:status            # prisma migrate status — checks migration state without applying
+```
+
+Claude must inspect `package.json` before running any of these and must not invent a script that isn't defined there.
+
+Prisma is pinned to the 6.x major line (`^6.19.3`) — Prisma 7 removed `datasource.url = env("DATABASE_URL")` and the `prisma-client-js` generator in favor of a `prisma.config.ts` + driver-adapter pattern, which `docs/DATABASE_SCHEMA.md` §10 does not describe. Do not upgrade to Prisma 7 without updating that doc first.
 
 ---
 
 # Definition of Done
 
 A task is complete only when:
-- The requested behavior actually works (demonstrated, not assumed).
-- Type checking passes (`npm run build` for this repository, since there is no separate typecheck script).
-- Relevant tests or manual validation pass — and were actually run, not merely described.
+
+- The approved behavior is implemented per `docs/API_CONTRACT.md` / `docs/DATABASE_SCHEMA.md`.
+- TypeScript compilation passes.
+- Lint passes.
+- Relevant tests or manual validation actually pass — and were actually run, not merely described.
 - No unrelated files were changed.
-- Documentation (`docs/API_CONTRACT.md` / `docs/DATABASE_SCHEMA.md` / `docs/MIGRATION_PLAN.md`) is updated first if the contract or schema changed.
+- `docs/API_CONTRACT.md` / `docs/DATABASE_SCHEMA.md` were updated first, if the contract or schema changed.
 - Limitations, open questions, or deferred items are explicitly reported.
 
 ---
@@ -192,9 +248,9 @@ A task is complete only when:
 # Communication Style
 
 Claude should:
+
 - Be concise.
-- Use exact file paths (e.g. `src/app/core/services/auth.ts:52-90`), not vague references like "the auth service."
-- Distinguish facts (confirmed by reading the code) from assumptions (inferred, or stated by the user without repository evidence).
+- Use exact file paths (e.g. `docs/API_CONTRACT.md:196-203`), not vague references.
+- Distinguish facts (confirmed by reading the docs/code) from assumptions (inferred, or stated by the user without evidence).
+- Explain important Node.js/backend concepts in clear, beginner-friendly language.
 - Ask before changing scope — if a request implies touching cart, checkout, orders, payments, admin, or inventory, stop and confirm before proceeding.
-- Explain important Node.js/backend concepts in clear language when they come up, since this repository's primary codebase is Angular/frontend-focused.
-- Never claim validation passed unless the corresponding command was actually run in this session.
