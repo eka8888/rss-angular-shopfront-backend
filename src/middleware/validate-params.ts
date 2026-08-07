@@ -15,6 +15,12 @@ export function validateParams(schema: ZodType) {
       return;
     }
 
+    // Unlike req.query (getter-only in Express 5 — see validate-query.ts), req.params
+    // remains a plain writable object, so the parsed/transformed result can be written
+    // back in place, the same way validateBody reassigns req.body. This matters the
+    // moment a params schema coerces or transforms its input (e.g. trims a slug): without
+    // this, downstream code would silently see the raw, untransformed value instead.
+    Object.assign(req.params, result.data);
     next();
   };
 }
