@@ -28,7 +28,7 @@ Explicitly out of scope, and not to be added without an explicit user request:
 - Microservices
 - AWS-specific infrastructure
 
-The Backend Foundation phase is complete: `package.json`, TypeScript/ESLint/Prettier config, environment-variable validation, centralized error handling, and the Express app/server bootstrap exist under `src/`. No feature modules (`auth`, `users`, `products`, `categories`), no Prisma schema, and no database connection exist yet — `docs/API_CONTRACT.md` and `docs/DATABASE_SCHEMA.md` remain planning documents for everything beyond the foundation.
+The backend is implemented end-to-end for the approved MVP scope. All four feature modules exist under `src/modules/` (`auth`, `users` — profile, password change, address CRUD and defaults — `products`, `categories`), following the Route → Controller → Service → Repository → Prisma layering below. The Prisma schema and migrations (`prisma/schema.prisma`, `prisma/migrations/`) are in place against a PostgreSQL database. Zod validation, centralized error handling, JWT authentication, rate limiting on `/auth/register`/`/auth/login`, and Helmet security headers are all implemented. An OpenAPI 3.1 document is generated at runtime from the same Zod schemas used for request validation (`src/openapi/`, served at `/openapi.json` and `/api-docs`). An integration test suite (Vitest + Supertest, run against a real PostgreSQL instance) covers all endpoints, and a GitHub Actions CI workflow (`.github/workflows/ci.yml`) runs typecheck/lint/format/test on every push and pull request. `docs/API_CONTRACT.md` and `docs/DATABASE_SCHEMA.md` remain the authoritative design-intent references (see Source of Truth below) even though the implementation they describe now exists — treat them as the spec, and the source code as the current build against that spec.
 
 ---
 
@@ -40,8 +40,6 @@ Before planning or implementing any backend feature, always read:
 - docs/DATABASE_SCHEMA.md
 
 These documents define the approved MVP scope and are the primary planning references for this repository.
-
-# Source of Truth
 
 # Source of Truth
 
@@ -59,7 +57,7 @@ For the current implementation state:
 4. Tests
 
 If implementation and documentation differ, report the contradiction before making changes.
-Never silently modify implementation or documentation to resolve conflicts.ს
+Never silently modify implementation or documentation to resolve conflicts.
 
 ---
 
@@ -154,7 +152,7 @@ Layering rules:
 - Hash passwords with bcrypt before persistence; never log or return them.
 - Verify the JWT on every protected route (everything under `/users/me*` and `POST /auth/logout`, per `docs/API_CONTRACT.md` §10).
 - Check address ownership (`address.userId === req.user.id`, derived from the verified JWT) on every address read/write.
-- Do not reveal whether another user's address exists — prefer a uniform `403`/`404` response (`docs/API_CONTRACT.md` §10, §13).
+- Do not reveal whether another user's address exists — return a uniform `404` for both "does not exist" and "belongs to another user" (resolved in `docs/API_CONTRACT.md` §13; never `403` for this case).
 - Validate every external input at the API boundary with Zod before it reaches a service or repository.
 - Never log passwords, JWTs, database URLs, or other secrets.
 - Logout must remain stateless for the MVP.
@@ -223,6 +221,7 @@ npm test                         # vitest run
 npm run db:generate                # prisma generate — regenerates the Prisma Client from schema.prisma
 npm run db:migrate                  # prisma migrate dev — applies pending migrations locally
 npm run db:migrate:status            # prisma migrate status — checks migration state without applying
+npm run db:seed                       # tsx prisma/seed.ts — upserts dev categories/products (refuses to run in production)
 ```
 
 Claude must inspect `package.json` before running any of these and must not invent a script that isn't defined there.

@@ -2,7 +2,7 @@
 
 This document describes the **currently implemented** backend exactly as it exists in this repository (`rss-angular-shopfront-backend`) today. It is written for the Angular frontend team (`rss-angular-shopfront-frontend`) to replace the existing CommerceTools integration with this custom backend.
 
-Every endpoint, field, validation rule, and error code listed here was verified directly against the backend source code (`src/`), its test suite (`tests/`), and the generated OpenAPI document — not inferred or assumed. Nothing in this document describes planned or future functionality; deferred/未-implemented items are explicitly called out in §11.
+Every endpoint, field, validation rule, and error code listed here was verified directly against the backend source code (`src/`), its test suite (`tests/`), and the generated OpenAPI document — not inferred or assumed. Nothing in this document describes planned or future functionality; deferred/unimplemented items are explicitly called out in §11.
 
 Source of truth precedence for this backend: `docs/API_CONTRACT.md` → `docs/DATABASE_SCHEMA.md` → actual source code. This guide is a **derived, implementation-accurate summary** for frontend consumption — if anything here ever appears to conflict with `docs/API_CONTRACT.md`, that document (and the code) wins.
 
@@ -51,7 +51,7 @@ npm run db:migrate
 ```
 (`db:migrate` runs `prisma migrate dev`, applying the 3 existing migrations to your database.)
 
-**Seed the database**: **not currently supported.** There is no seed script or seed data file in this repository. To exercise the product/category endpoints locally, either register/use the API itself (auth/profile/address flows work with zero seed data), or insert product/category rows manually via `npx prisma studio` (Prisma's built-in data browser) or direct SQL.
+**Seed the database**: `npm run db:seed` runs `prisma/seed.ts`, which upserts 6 categories and 20 products (by their unique `key`, so re-running it is safe and never creates duplicates) — enough realistic data to exercise the product/category endpoints locally. It refuses to run when `NODE_ENV=production`. The auth/profile/address flows still work with zero seed data, since they create their own rows.
 
 **Start the backend:**
 ```
@@ -544,12 +544,10 @@ Beyond these table rows, no other Angular file paths are asserted — the Angula
 
 - **Railway deployment is deferred** — nothing is deployed; this is local-only.
 - **Production environment variables are not configured** anywhere.
-- **The production migration command (`prisma migrate deploy`) has not yet been added** to `package.json` — only the dev-oriented `db:migrate` (`prisma migrate dev`) exists today. Still true as of this document.
-- **Rate limiting is deferred** — `/auth/login` and `/auth/register` have no brute-force protection yet.
-- **Security headers are deferred** — no `helmet` or equivalent middleware yet.
-- **CI/CD and monitoring are deferred** — no GitHub Actions pipeline, no error tracking/uptime monitoring yet.
+- **No dedicated `prisma migrate deploy` npm script exists** — CI applies migrations directly with `npx prisma migrate deploy` (see `.github/workflows/ci.yml`); only the dev-oriented `db:migrate` (`prisma migrate dev`) is exposed as an npm script today.
+- **Monitoring/observability is deferred** — no error tracking or uptime monitoring; server-side logging is currently `console.error`-only (no structured/leveled logging with request-correlation IDs).
 
-**None of the above block local Angular integration.** They are production-hardening and deployment concerns only; every functional API endpoint documented in §3 is fully implemented, tested (91 automated tests), and stable for local development against.
+**None of the above block local Angular integration.** They are production-deployment and observability concerns only — not gaps in the API itself. Rate limiting (`/auth/login`, `/auth/register`), Helmet security headers, and a GitHub Actions CI pipeline (typecheck/lint/format/test on every push and pull request — `.github/workflows/ci.yml`) are all already implemented. Every functional API endpoint documented in §3 is fully implemented, covered by the project's automated integration test suite (`npm test`), and stable for local development against.
 
 ---
 
