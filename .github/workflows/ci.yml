@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Cancel a still-running workflow for the same branch/PR when a new commit
+# supersedes it, instead of letting both runs finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least-privilege default: this workflow only reads code and runs checks, it
+# never writes to the repo, comments on PRs, or publishes anything.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Typecheck, Lint, Format, Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Ephemeral Postgres for the integration test suite. Reachable at
+    # localhost:5432 from the job steps because the job runs directly on the
+    # runner (no `container:` key), and GitHub maps the service port to the
+    # runner's localhost automatically.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shopfront_test
+        ports:
+          - 5432:5432
+        # Wait for Postgres to actually accept connections before any step
+        # runs — without this, `prisma migrate deploy` can race the
+        # container's startup and fail intermittently.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Same shape as .env.example, pointed at the service container above.
+    # JWT_SECRET is a throwaway value that only needs to satisfy
+    # src/config/env.ts's 16-character minimum — it is not a real secret.
+    env:
+      NODE_ENV: test
+      PORT: '3000'
+      CORS_ORIGIN: http://localhost:4200
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shopfront_test
+      JWT_SECRET: ci-only-placeholder-secret-not-used-in-production
+      JWT_EXPIRES_IN: 1h
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run tests
+        run: npm test
