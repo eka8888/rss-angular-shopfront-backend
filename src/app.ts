@@ -24,22 +24,21 @@ export function createApp(): Express {
       contentSecurityPolicy: false,
     }),
   );
-  app.use(cors({ origin: env.CORS_ORIGIN })); //აქ აერთებ cors middleware-ს.CORS განსაზღვრავს, რომელი frontend მისამართიდან შეიძლება backend-ზე მოთხოვნის გამოგზავნა.
-  app.use(express.json()); //ეს middleware კითხულობს JSON ფორმატით გამოგზავნილ request body-ს.
+  app.use(cors({ origin: env.CORS_ORIGIN }));
+  app.use(express.json());
 
   // Ops-only smoke-test route, outside the /api/v1 surface defined in docs/API_CONTRACT.md.
   app.get('/health', (_req, res) => {
     res.status(200).json({ status: 'ok' });
   });
 
-  app.use('/api/v1/auth', authRouter); //აქ Express აპლიკაციას აერთებ authRouter-ს.
-  //ყველა route, რომელიც authRouter-შია, მიიღებს prefix-ს:/api/v1/auth
+  app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/categories', categoriesRouter);
   app.use('/api/v1/products', productsRouter);
   app.use('/api/v1/users', usersRouter);
-  app.use(openApiRouter); //ეს ხაზი შენს Express აპლიკაციაში OpenAPI/Swagger-ის router-ს აერთებს.
+  app.use(openApiRouter);
 
-  app.use(notFoundHandler); //ეს middleware იჭერს ყველა მოთხოვნას, რომლის route არ არსებობს.
+  app.use(notFoundHandler);
   app.use(errorHandler);
 
   return app;

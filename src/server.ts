@@ -6,14 +6,11 @@ const server = app.listen(env.PORT, () => {
 });
 
 function shutdown(signal: string): void {
-  //Server-ის სწორად გაჩერება.
   console.log(`Received ${signal}, shutting down.`);
   server.close(() => {
-    //აღარ მიიღო ახალი Requests, დაელოდე მიმდინარე Requests-ის დასრულებას და მერე გაითიშე.
-    process.exit(0); //დახურე Node.js პროცესი.0 ყველაფერი კარგად დასრულდა.1 შეცდომით დასრულდა.
+    process.exit(0);
   });
 }
 
-process.on('SIGTERM', () => shutdown('SIGTERM')); //ეს Node.js-ის ჩაშენებული მეთოდია.იგი უსმენს events
-//SIGTERM ნიშნავს-ოპერაციულმა სისტემამ ან Docker-მა სთხოვა პროგრამას, რომ გაითიშოს.
+process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

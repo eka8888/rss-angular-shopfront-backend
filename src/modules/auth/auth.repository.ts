@@ -19,7 +19,6 @@ export interface UserCreateInput {
 }
 
 export function findUserByEmail(email: string): Promise<User | null> {
-  //ეს ფუნქცია ეძებს მომხმარებელს email-ით.
   return prisma.user.findUnique({ where: { email } });
 }
 

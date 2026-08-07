@@ -1,8 +1,7 @@
-import 'dotenv/config'; //იგი ეძებს პროექტში .env  ფაილს.
-import { z } from 'zod'; //არის Zod-ის მთავარი API.
+import 'dotenv/config';
+import { z } from 'zod';
 
 const envSchema = z.object({
-  //აქ იწყება Schema.ზოდს ეუბნები მინდა ობიექტი, რომელსაც ცვლადში ინახავ
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   CORS_ORIGIN: z.string().url().default('http://localhost:4200'),

@@ -1,8 +1,8 @@
 // Mirrors docs/DATABASE_SCHEMA.md §10 exactly. Any change to this file must
 // update docs/DATABASE_SCHEMA.md first, per CLAUDE.md's Database Rules.
 
-generator client {//generator ნიშნავს, რომ Prisma-მ რაღაც უნდა დააგენერიროს, ანუ ავტომატურად შექმნას.
-  provider = "prisma-client-js"//შექმენი Prisma Client JavaScript/TypeScript პროექტისთვის.
+generator client {
+  provider = "prisma-client-js"
 }
 
 datasource db {

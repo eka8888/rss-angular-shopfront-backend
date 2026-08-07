@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import request from 'supertest'; //Supertest არის ინსტრუმენტი, რომელიც API-ს უგზავნის HTTP Request-ებს.ისევე როგორც Postman.
-import { app } from '../src/app.js'; //აქ შემოგაქვს Express Application.
+import request from 'supertest';
+import { app } from '../src/app.js';
 
 describe('app foundation', () => {
   it('returns ok on GET /health', async () => {
