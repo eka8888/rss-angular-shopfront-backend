@@ -107,7 +107,20 @@ npm run db:migrate         # apply pending migrations (prisma migrate dev)
 npm run db:migrate:status  # check migration state without applying anything
 ```
 
-There is no seed script. To exercise the product/category endpoints locally, either insert rows via `npx prisma studio`, or via direct SQL — the auth/profile/address flows work with zero seed data since they create their own rows.
+The auth/profile/address flows work with zero seed data, since they create their own rows. To exercise the product/category endpoints with realistic data, see [Seeding Development Data](#seeding-development-data) below.
+
+## Seeding Development Data
+
+`prisma/seed.ts` populates the database with 6 realistic categories and 20 products spanning them, for local development and manual testing of the product/category endpoints.
+
+```bash
+npm run db:seed
+```
+
+- **Uses `DATABASE_URL`**, the same as every other script in this project — it seeds whatever database that URL (in your `.env`) points to.
+- **Development/test databases only.** The script refuses to run when `NODE_ENV=production`, since it writes placeholder catalog data (fake products/categories), not real content.
+- **Idempotent**: every category and product is upserted by its unique `key`. Running `npm run db:seed` repeatedly never creates duplicates — if the seed data changes, existing rows are updated in place rather than duplicated.
+- Only touches `categories` and `products` — no users, addresses, or auth data are created by this script.
 
 ## Running the Application
 
@@ -160,6 +173,23 @@ This repo uses [Husky](https://typicode.github.io/husky/) + [lint-staged](https:
 
 **Bypassing a hook:** `git commit --no-verify` / `git push --no-verify` skip the hooks entirely. Only do this when you have a genuine, understood reason (e.g. committing a work-in-progress branch nobody else will pull, or the local Postgres instance is down and you've already verified the change manually) — routine use defeats the entire point of having the hooks, and an unverified push is exactly the kind of thing they exist to catch before it reaches `origin`.
 
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs the same checks as the [pre-push hook](#git-hooks) on GitHub's own infrastructure, so a check never depends on any one contributor's machine having the hooks installed or Postgres running locally.
+
+**When it runs:** on every `push` and every `pull_request`, against any branch. A superseded run (e.g. pushing a second commit while the first is still checking) is automatically cancelled rather than left to finish, so CI capacity isn't wasted on stale commits.
+
+**What it does**, in order, on a fresh `ubuntu-latest` runner:
+
+1. Checks out the repository.
+2. Sets up Node.js 24 with npm's dependency cache enabled, keyed on `package-lock.json`.
+3. Installs dependencies with `npm ci` (uses the lockfile exactly as committed, unlike `npm install`).
+4. Generates the Prisma Client (`npm run db:generate`) — the app imports types from `@prisma/client` that don't exist until this runs.
+5. Starts a disposable PostgreSQL 16 service container for the job (credentials and database name are hardcoded CI-only values with no bearing on any real environment), waits for it to report healthy, and applies every migration to it with `npx prisma migrate deploy` — the non-interactive, CI/production-safe counterpart to the `db:migrate` script, which is `prisma migrate dev` and expects a human at the keyboard.
+6. Runs `npm run typecheck`, `npm run lint`, `npm run format:check`, and `npm test` as four separate steps, in that order.
+
+**Checks performed:** the same four gates as `npm run typecheck` / `npm run lint` / `npm run format:check` / `npm test` locally — type safety, ESLint rules, Prettier formatting, and the full Supertest integration suite against a real, freshly migrated Postgres database. Any single step failing fails the whole workflow; GitHub Actions stops the job at the first red step rather than continuing past it.
+
 ## OpenAPI / Swagger Documentation
 
 - **Swagger UI:** `http://localhost:3000/api-docs`
@@ -171,20 +201,21 @@ The OpenAPI document is generated at runtime from the same Zod schemas used for 
 
 ## Available Scripts
 
-| Script                      | Command                                     | Purpose                                                  |
-| --------------------------- | ------------------------------------------- | -------------------------------------------------------- |
-| `npm run dev`               | `tsx watch src/server.ts`                   | Local dev server with auto-reload                        |
-| `npm run build`             | `tsc -p tsconfig.json`                      | Compile `src/` to `dist/`                                |
-| `npm start`                 | `node dist/server.js`                       | Run the compiled build                                   |
-| `npm run typecheck`         | `tsc --noEmit && tsc -p tsconfig.test.json` | Type-check `src/`, then `src/` + `tests/` together       |
-| `npm run lint`              | `eslint .`                                  | Lint the whole project                                   |
-| `npm run format`            | `prettier --write .`                        | Format the whole project                                 |
-| `npm run format:check`      | `prettier --check .`                        | Check formatting without writing                         |
-| `npm test`                  | `vitest run`                                | Run the full test suite once                             |
-| `npm run db:generate`       | `prisma generate`                           | Regenerate the Prisma Client                             |
-| `npm run db:migrate`        | `prisma migrate dev`                        | Apply pending migrations locally                         |
-| `npm run db:migrate:status` | `prisma migrate status`                     | Check migration state                                    |
-| `npm run prepare`           | `husky`                                     | Installs Git hooks (runs automatically on `npm install`) |
+| Script                      | Command                                     | Purpose                                                                   |
+| --------------------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`               | `tsx watch src/server.ts`                   | Local dev server with auto-reload                                         |
+| `npm run build`             | `tsc -p tsconfig.json`                      | Compile `src/` to `dist/`                                                 |
+| `npm start`                 | `node dist/server.js`                       | Run the compiled build                                                    |
+| `npm run typecheck`         | `tsc --noEmit && tsc -p tsconfig.test.json` | Type-check `src/`, then `src/` + `tests/` together                        |
+| `npm run lint`              | `eslint .`                                  | Lint the whole project                                                    |
+| `npm run format`            | `prettier --write .`                        | Format the whole project                                                  |
+| `npm run format:check`      | `prettier --check .`                        | Check formatting without writing                                          |
+| `npm test`                  | `vitest run`                                | Run the full test suite once                                              |
+| `npm run db:generate`       | `prisma generate`                           | Regenerate the Prisma Client                                              |
+| `npm run db:migrate`        | `prisma migrate dev`                        | Apply pending migrations locally                                          |
+| `npm run db:migrate:status` | `prisma migrate status`                     | Check migration state                                                     |
+| `npm run db:seed`           | `tsx prisma/seed.ts`                        | Populate the database with realistic dev categories/products (idempotent) |
+| `npm run prepare`           | `husky`                                     | Installs Git hooks (runs automatically on `npm install`)                  |
 
 ## Design Decisions
 
