@@ -16,7 +16,10 @@ import {
   updateUserRequestSchema,
   userResponseSchema,
 } from './schemas.js';
-import { productListQuerySchema } from '../modules/products/products.schema.js';
+import {
+  productKeyParamsSchema,
+  productListQuerySchema,
+} from '../modules/products/products.schema.js';
 import { addressIdParamsSchema } from '../modules/users/users.address.schema.js';
 
 function errorResponse(description: string): ResponseConfig {
@@ -138,9 +141,7 @@ registry.registerPath({
   summary: 'Fetch a single product by its stable key',
   tags: ['Products'],
   request: {
-    params: z.object({
-      key: z.string().openapi({ example: 'ceramic-mug' }),
-    }),
+    params: productKeyParamsSchema,
   },
   responses: {
     200: {

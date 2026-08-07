@@ -65,4 +65,23 @@ describe('GET /api/v1/products/:key', () => {
 
     expect(response.status).toBe(200);
   });
+
+  it('rejects a key longer than 200 characters with 400 VALIDATION_ERROR', async () => {
+    const response = await request(app).get(`/api/v1/products/${'a'.repeat(201)}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('trims surrounding whitespace from the key before lookup', async () => {
+    const product = await prisma.product.create({
+      data: { key: `trim-check-${randomUUID()}`, name: 'Test Product', price: 9.99 },
+    });
+    createdProductIds.push(product.id);
+
+    const response = await request(app).get(`/api/v1/products/%20${product.key}%20`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.id).toBe(product.key);
+  });
 });
